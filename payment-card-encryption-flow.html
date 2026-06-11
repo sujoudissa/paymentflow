@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Virgin Mobile · Card Payment Initiation &amp; Encryption Flow</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#121723; --panel2:#0f1420; --line:#26304a;
+    --txt:#e7ecf5; --muted:#8b97b0; --accent:#e10a0a;
+    --pA:#3b82f6; --pB:#22c55e; --pC:#f59e0b; --pD:#a855f7;
+    --chip:#1b2336;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:22px 22px 40px}
+  header.top{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .brand{width:34px;height:34px;border-radius:8px;background:var(--accent);
+    display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
+  h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+  .phases{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 8px}
+  .phase{font-size:11px;padding:4px 10px;border-radius:20px;background:var(--chip);
+    color:var(--muted);border:1px solid var(--line);transition:.25s}
+  .phase b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .phase.active{color:#fff;border-color:transparent}
+  .pa b{background:var(--pA)} .pb b{background:var(--pB)} .pc b{background:var(--pC)} .pd b{background:var(--pD)}
+  .phase.active.pa{background:rgba(59,130,246,.18)} .phase.active.pb{background:rgba(34,197,94,.18)}
+  .phase.active.pc{background:rgba(245,158,11,.18)} .phase.active.pd{background:rgba(168,85,247,.18)}
+
+  .stageCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .actors{display:grid;grid-template-columns:repeat(6,1fr);background:var(--panel2);
+    border-bottom:1px solid var(--line)}
+  .actor{padding:12px 6px;text-align:center;border-right:1px solid var(--line)}
+  .actor:last-child{border-right:none}
+  .actor .ic{font-size:20px}
+  .actor .nm{font-size:11.5px;font-weight:600;margin-top:3px}
+  .actor .role{font-size:10px;color:var(--muted)}
+
+  .stage{position:relative;height:430px;overflow:hidden}
+  .lifelines{position:absolute;inset:0;pointer-events:none}
+  .lifeline{position:absolute;top:0;bottom:0;width:2px;background:linear-gradient(var(--line),transparent);
+    transform:translateX(-1px)}
+  .track{position:absolute;left:0;right:0;top:0;transition:transform .55s cubic-bezier(.4,0,.2,1)}
+  .msg{position:absolute;height:40px;display:flex;align-items:center;opacity:.28;
+    transition:opacity .35s}
+  .msg.shown{opacity:1}
+  .msg .linewrap{position:absolute;height:0;border-top:2px solid var(--mc,#fff);top:50%}
+  .msg.ret .linewrap{border-top-style:dashed}
+  .msg .head{position:absolute;top:50%;width:0;height:0;border-top:5px solid transparent;
+    border-bottom:5px solid transparent;transform:translateY(-50%)}
+  .msg .label{position:absolute;left:50%;transform:translateX(-50%);top:-2px;
+    font-size:11px;background:var(--panel);padding:1px 8px;border-radius:6px;white-space:nowrap;
+    border:1px solid var(--line);color:#dbe3f2}
+  .msg.active .label{box-shadow:0 0 0 2px var(--mc);color:#fff}
+  .packet{position:absolute;width:12px;height:12px;border-radius:50%;top:50%;
+    transform:translate(-50%,-50%) scale(0);background:var(--mc,#fff);
+    box-shadow:0 0 14px 3px var(--mc);opacity:0}
+  .lock{position:absolute;font-size:11px;top:50%;transform:translate(-50%,-50%);opacity:0}
+
+  .narr{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:start;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:16px 18px;margin-top:14px;min-height:104px}
+  .stepno{font-size:30px;font-weight:800;color:var(--mc,#fff);line-height:1;text-align:center}
+  .stepno small{display:block;font-size:10px;color:var(--muted);font-weight:600;margin-top:6px;letter-spacing:1px}
+  .narr h3{margin:0 0 4px;font-size:15px}
+  .narr p{margin:0;color:#cbd5e8;font-size:13.5px;line-height:1.5}
+  .coderef{margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
+    color:var(--muted);background:var(--panel2);border:1px solid var(--line);
+    border-radius:6px;padding:5px 9px;display:inline-block}
+  .coderef b{color:#9fb3d9;font-weight:600}
+
+  .controls{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  button{background:var(--chip);color:var(--txt);border:1px solid var(--line);
+    border-radius:9px;padding:8px 14px;font-size:13px;cursor:pointer;font-weight:600;transition:.15s}
+  button:hover{border-color:#3a4a6e;background:#222c44}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:disabled{opacity:.4;cursor:default}
+  .scrub{flex:1;min-width:180px;display:flex;align-items:center;gap:8px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .spd{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+  .dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:12px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--line);cursor:pointer;transition:.2s}
+  .dot.done{background:#3a4a6e}
+  .dot.cur{transform:scale(1.5);background:var(--accent)}
+  .foot{color:var(--muted);font-size:11.5px;margin-top:18px;text-align:center;line-height:1.6}
+  .kbd{font-family:ui-monospace,monospace;background:var(--chip);border:1px solid var(--line);
+    border-radius:4px;padding:1px 5px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">VM</div>
+    <div>
+      <h1>Card Payment — Initiation &amp; Encryption Flow</h1>
+      <p class="sub">How a credit card number is encrypted client-side and tokenized</p>
+    </div>
+  </header>
+
+  <div class="phases">
+    <div class="phase pa" data-phase="A"><b></b>A · Initiation &amp; eligibility</div>
+    <div class="phase pb" data-phase="B"><b></b>B · Key &amp; encryption</div>
+    <div class="phase pc" data-phase="C"><b></b>C · Tokenization</div>
+    <div class="phase pd" data-phase="D"><b></b>D · 3DS &amp; confirm</div>
+  </div>
+
+  <div class="stageCard">
+    <div class="actors" id="actors"></div>
+    <div class="stage">
+      <div class="lifelines" id="lifelines"></div>
+      <div class="track" id="track"></div>
+    </div>
+  </div>
+
+  <div class="narr">
+    <div class="stepno" id="stepno" style="--mc:#fff">1<small id="phaselbl">PHASE A</small></div>
+    <div>
+      <h3 id="ntitle">—</h3>
+      <p id="ndesc">—</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="restart">⟲ Restart</button>
+    <button id="prev">‹ Prev</button>
+    <button id="play" class="primary">⏸ Pause</button>
+    <button id="next">Next ›</button>
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="0" value="0" />
+    </div>
+    <div class="spd">speed
+      <button id="spd" style="padding:4px 9px">1×</button>
+    </div>
+  </div>
+  <div class="dots" id="dots"></div>
+
+  <p class="foot">
+    Encryption: <b style="color:#cbd5e8">RSA-OAEP&nbsp;/&nbsp;SHA-256</b> via the browser WebCrypto API. Only the PAN is encrypted; CVV &amp; expiry travel over HTTPS. The encrypted PAN is immediately swapped for a CyberSource token, so backend never sees the raw card number.<br>
+    Keys: <span class="kbd">Space</span> play/pause · <span class="kbd">←</span>/<span class="kbd">→</span> step · <span class="kbd">R</span> restart
+  </p>
+</div>
+
+<script>
+const ACTORS = [
+  {ic:"👤", nm:"User / Form", role:"card UI"},
+  {ic:"🧠", nm:"Client App", role:"browser"},
+  {ic:"🔐", nm:"WebCrypto", role:"crypto.subtle"},
+  {ic:"🖥️", nm:"Backend", role:"VM API"},
+  {ic:"💳", nm:"CyberSource", role:"Flex / token"},
+  {ic:"🛡️", nm:"Cardinal", role:"3DS / Songbird"},
+];
+const PC = {A:"#3b82f6", B:"#22c55e", C:"#f59e0b", D:"#a855f7"};
+
+// from,to indices; ret = response (dashed); enc = show lock glyph
+const STEPS = [
+  {p:"A", f:0,t:1, ret:false, lbl:"Submit card details",
+   title:"User submits the card form",
+   desc:"The shopper enters their card number, expiry and CVV and submits. The details stay inside the browser at this point — nothing has left the device yet."},
+
+  {p:"A", f:1,t:5, ret:false, lbl:"Load Songbird + device-fingerprint scripts",
+   title:"Load fraud & 3-D Secure tooling",
+   desc:"Two third-party scripts are injected into the page in the background: the Cardinal Songbird script that runs the 3-D Secure flow, and a device-fingerprinting tag (online-metrix / ThreatMetrix, loaded from h.online-metrix.net). The fingerprint script generates a unique session id that is captured now and later attached to the authorization request, so the bank can score the device for fraud. Both load asynchronously while the eligibility and encryption steps run."},
+
+  {p:"A", f:1,t:3, ret:false, lbl:"POST /credit_cards/is_eligible",
+   title:"Check card eligibility",
+   desc:"Only the first few digits of the card and its expiry date are sent to verify the card is accepted and supports recurring payments — never the full number."},
+
+  {p:"A", f:3,t:1, ret:true, lbl:"Eligible ✓  supports recurring ✓",
+   title:"Eligibility confirmed",
+   desc:"If the card qualifies, the flow continues. If not, it stops here and an error is shown to the shopper."},
+
+  {p:"B", f:1,t:3, ret:false, lbl:"POST /payments/flex_key",
+   title:"Request a one-time public key",
+   desc:"The browser asks for a short-lived public encryption key, issued fresh for this single transaction rather than reused or built into the app."},
+
+  {p:"B", f:3,t:1, ret:true, lbl:"Public key returned",
+   title:"Receive the public key",
+   desc:"The public half of an RSA key pair is returned, encoded so the browser's cryptography engine can load it."},
+
+  {p:"B", f:1,t:2, ret:false, lbl:"Load key into the crypto engine",
+   title:"Prepare the key in the browser",
+   desc:"The browser decodes the key and loads it into its built-in cryptography engine, ready to encrypt using RSA-OAEP with SHA-256."},
+
+  {p:"B", f:1,t:2, ret:false, enc:true, lbl:"Encrypt card number · RSA-OAEP / SHA-256",
+   title:"Encrypt the card number 🔒",
+   desc:"Using the public key, the browser encrypts only the card number with RSA-OAEP / SHA-256. The CVV and expiry are not encrypted in this step."},
+
+  {p:"B", f:2,t:1, ret:true, enc:true, lbl:"Ciphertext encoded",
+   title:"Encode the ciphertext",
+   desc:"The encrypted card number is converted into a compact text form and bundled together with the card type and expiry, ready to be sent."},
+
+  {p:"C", f:1,t:4, ret:false, enc:true, lbl:"POST (encrypted card) → CyberSource token API",
+   title:"Exchange encrypted card for a token",
+   desc:"The encrypted payload is sent straight to the payment provider — bypassing the backend entirely — to be exchanged for a token."},
+
+  {p:"C", f:4,t:1, ret:true, lbl:"Token returned",
+   title:"Receive the card token",
+   desc:"The provider returns a token that stands in for the card. From here on the real card number is never used again — only the token, plus CVV and expiry. This keeps the backend out of PCI scope."},
+
+  {p:"C", f:1,t:3, ret:false, lbl:"POST /payments/jwt",
+   title:"Set up 3-D Secure",
+   desc:"The browser obtains a signed session token and uses it to initialize the 3-D Secure check with the provider."},
+
+  {p:"D", f:1,t:3, ret:false, lbl:"POST /payments/plans_with_alias",
+   title:"Start authorization",
+   desc:"The token, CVV and expiry are sent to authorize the payment. The response indicates whether a 3-D Secure challenge is needed, and which version."},
+
+  {p:"D", f:1,t:5, ret:false, lbl:"3-D Secure challenge",
+   title:"3-D Secure authentication",
+   desc:"If required, the shopper completes a 3-D Secure challenge with their bank. The result is handed back to the browser so the flow can continue."},
+
+  {p:"D", f:1,t:3, ret:false, lbl:"POST /payments/confirm_payment_cybersource",
+   title:"Confirm payment ✓",
+   desc:"The browser confirms the payment using the authentication result and device fingerprint. On success the order is finalized and the shopper is taken to the thank-you step."},
+];
+
+// ---------- layout ----------
+const actorsEl = document.getElementById('actors');
+const lifeEl = document.getElementById('lifelines');
+const track = document.getElementById('track');
+const stage = document.querySelector('.stage');
+let colX = [];
+
+function buildActors(){
+  actorsEl.innerHTML = '';
+  ACTORS.forEach(a=>{
+    const d=document.createElement('div'); d.className='actor';
+    d.innerHTML=`<div class="ic">${a.ic}</div><div class="nm">${a.nm}</div><div class="role">${a.role}</div>`;
+    actorsEl.appendChild(d);
+  });
+}
+function computeCols(){
+  const w = stage.clientWidth;
+  colX = ACTORS.map((_,i)=> (w/ACTORS.length)*(i+0.5));
+  lifeEl.innerHTML='';
+  colX.forEach(x=>{
+    const l=document.createElement('div'); l.className='lifeline'; l.style.left=x+'px';
+    lifeEl.appendChild(l);
+  });
+}
+
+const ROW_H = 50, ROW_TOP = 14;
+let msgEls=[];
+function buildMessages(){
+  track.innerHTML=''; msgEls=[];
+  STEPS.forEach((s,i)=>{
+    const x1=colX[s.f], x2=colX[s.t];
+    const left=Math.min(x1,x2), width=Math.abs(x2-x1), dir=x2>x1?1:-1;
+    const mc=PC[s.p];
+    const m=document.createElement('div'); m.className='msg'+(s.ret?' ret':'');
+    m.style.top=(ROW_TOP+i*ROW_H)+'px'; m.style.left=left+'px'; m.style.width=width+'px';
+    m.style.setProperty('--mc',mc);
+    const line=document.createElement('div'); line.className='linewrap';
+    line.style.left='0'; line.style.width='100%'; line.style.borderColor=mc;
+    const head=document.createElement('div'); head.className='head';
+    if(dir>0){head.style.right='-1px';head.style.borderLeft='8px solid '+mc;}
+    else{head.style.left='-1px';head.style.borderRight='8px solid '+mc;}
+    const lab=document.createElement('div'); lab.className='label'; lab.textContent=s.lbl;
+    const pk=document.createElement('div'); pk.className='packet';
+    const lk=document.createElement('div'); lk.className='lock'; lk.textContent='🔒';
+    m.append(line,head,lab,pk,lk);
+    track.appendChild(m);
+    msgEls.push({m,pk,lk,x1:left,x2:left+width,dir,enc:!!s.enc});
+  });
+}
+
+// ---------- playback ----------
+let cur=-1, playing=true, speed=1, timer=null, rafToken=0;
+const stepnoEl=document.getElementById('stepno');
+const phaselblEl=document.getElementById('phaselbl');
+const ntitle=document.getElementById('ntitle');
+const ndesc=document.getElementById('ndesc');
+const scrub=document.getElementById('scrub');
+const dotsEl=document.getElementById('dots');
+
+function buildDots(){
+  dotsEl.innerHTML='';
+  STEPS.forEach((s,i)=>{
+    const d=document.createElement('div'); d.className='dot';
+    d.title=(i+1)+'. '+s.title; d.onclick=()=>goTo(i,true);
+    dotsEl.appendChild(d);
+  });
+  scrub.max=STEPS.length-1;
+}
+
+function animatePacket(idx){
+  const o=msgEls[idx]; if(!o) return;
+  const startX = o.dir>0?o.x1:o.x2, endX = o.dir>0?o.x2:o.x1;
+  const dur = 720/speed;
+  const token = ++rafToken;
+  let t0=null;
+  o.pk.style.opacity='1';
+  function frame(ts){
+    if(token!==rafToken) return;
+    if(t0===null) t0=ts;
+    let k=Math.min(1,(ts-t0)/dur);
+    const e = k<.5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;
+    const x=startX+(endX-startX)*e;
+    o.pk.style.left=x+'px';
+    o.pk.style.transform='translate(-50%,-50%) scale('+(k<.15?k/.15:1)+')';
+    if(o.enc){ o.lk.style.left=x+'px'; o.lk.style.opacity=String(Math.sin(k*Math.PI)); }
+    if(k<1) requestAnimationFrame(frame);
+    else { o.pk.style.transition='opacity .3s'; o.pk.style.opacity='0'; }
+  }
+  o.pk.style.transition='none';
+  requestAnimationFrame(frame);
+}
+
+function render(idx){
+  const s=STEPS[idx], mc=PC[s.p];
+  msgEls.forEach((o,i)=>{
+    o.m.classList.toggle('shown', i<=idx);
+    o.m.classList.toggle('active', i===idx);
+  });
+  // scroll track so active row stays in view
+  const rowY=ROW_TOP+idx*ROW_H;
+  const vis=stage.clientHeight;
+  let shift=0;
+  if(rowY > vis-90) shift = -(rowY-(vis-90));
+  track.style.transform='translateY('+shift+'px)';
+
+  stepnoEl.textContent=idx+1; stepnoEl.style.setProperty('--mc',mc);
+  stepnoEl.appendChild(Object.assign(document.createElement('small'),{id:'phaselbl',textContent:'PHASE '+s.p}));
+  ntitle.textContent=s.title; ndesc.textContent=s.desc;
+  scrub.value=idx;
+  [...dotsEl.children].forEach((d,i)=>{
+    d.classList.toggle('done', i<idx); d.classList.toggle('cur', i===idx);
+  });
+  document.querySelectorAll('.phase').forEach(p=>p.classList.toggle('active', p.dataset.phase===s.p));
+  animatePacket(idx);
+}
+
+function goTo(idx, manual){
+  idx=Math.max(0,Math.min(STEPS.length-1,idx));
+  cur=idx; render(idx);
+  if(manual){ pause(); }
+  scheduleNext();
+}
+function scheduleNext(){
+  clearTimeout(timer);
+  if(!playing) return;
+  if(cur>=STEPS.length-1){ setPlay(false); return; }
+  const dwell = (STEPS[cur].desc.length>180?3200:2500)/speed;
+  timer=setTimeout(()=>{ cur++; render(cur); scheduleNext(); }, dwell);
+}
+function setPlay(on){
+  playing=on; document.getElementById('play').textContent=on?'⏸ Pause':'▶ Play';
+  if(on){ if(cur>=STEPS.length-1) cur=-1; if(cur<0){cur=0;render(0);} scheduleNext(); }
+  else clearTimeout(timer);
+}
+function pause(){ setPlay(false); }
+
+// ---------- controls ----------
+document.getElementById('play').onclick=()=>setPlay(!playing);
+document.getElementById('next').onclick=()=>goTo(cur+1,true);
+document.getElementById('prev').onclick=()=>goTo(cur-1,true);
+document.getElementById('restart').onclick=()=>{cur=0;render(0);setPlay(true);};
+scrub.oninput=e=>goTo(+e.target.value,true);
+const speeds=[1,1.5,2,.5];let si=0;
+document.getElementById('spd').onclick=e=>{si=(si+1)%speeds.length;speed=speeds[si];e.target.textContent=speed+'×';if(playing)scheduleNext();};
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();setPlay(!playing);}
+  else if(e.code==='ArrowRight')goTo(cur+1,true);
+  else if(e.code==='ArrowLeft')goTo(cur-1,true);
+  else if(e.key.toLowerCase()==='r'){cur=0;render(0);setPlay(true);}
+});
+
+function init(){
+  buildActors(); computeCols(); buildMessages(); buildDots();
+  cur=0; render(0); setPlay(true);
+}
+let rt;
+window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{
+  computeCols(); buildMessages(); render(cur);
+},200);});
+init();
+</script>
+</body>
+</html>
